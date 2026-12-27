@@ -9,10 +9,7 @@ use crate::{
 use anyhow::{Result, bail};
 
 pub(super) fn run(app: &mut App, args: &[String]) -> Result<()> {
-    if args[1..]
-        .iter()
-        .any(|arg| matches!(arg.as_str(), "-h" | "--help" | "help"))
-    {
+    if install_help_requested(&args[1..]) {
         crate::cli::print_help();
         return Ok(());
     }
@@ -22,6 +19,14 @@ pub(super) fn run(app: &mut App, args: &[String]) -> Result<()> {
     parse_options(&mut plan, &args[1..])?;
     app.print_header(Some(&plan));
     app.run_install(&plan)
+}
+
+fn install_help_requested(args: &[String]) -> bool {
+    // Install and update options consume one following value.
+    args.chunks(2).any(|option| option[0] == "help")
+        || args
+            .iter()
+            .any(|arg| matches!(arg.as_str(), "-h" | "--help"))
 }
 
 fn parse_options(plan: &mut InstallPlan, args: &[String]) -> Result<()> {
@@ -197,6 +202,28 @@ fn apply_pip(plan: &mut InstallPlan, pip: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_as_an_option_value_is_not_a_help_request() {
+        for option in ["--protocol", "--branch", "--path"] {
+            let args = vec![option.to_string(), "help".to_string()];
+            assert!(!install_help_requested(&args));
+        }
+        let args = vec!["--protocol".to_string(), "help".to_string()];
+        let error = parse_options(&mut InstallPlan::default(), &args)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("未知协议端: help"), "{error}");
+        for args in [
+            vec!["help"],
+            vec!["--help"],
+            vec!["--protocol", "none", "-h"],
+            vec!["--protocol", "none", "help"],
+        ] {
+            let args = args.into_iter().map(String::from).collect::<Vec<_>>();
+            assert!(install_help_requested(&args));
+        }
+    }
 
     #[test]
     fn removed_snowluma_options_fail_before_installation() {
